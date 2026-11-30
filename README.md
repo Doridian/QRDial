@@ -1,0 +1,69 @@
+# qrdial
+
+A QR code split into a fixed **outer ring** (finder patterns) and a **rotating inner disk**.
+Each 90° position of the disk reads as a different, fully standards-valid QR code.
+
+```
+cargo build --release
+./target/release/qrdial -m HTTPS://X.CO/A -m HTTPS://X.CO/B -m HTTPS://X.CO/C -m HTTPS://X.CO/D
+```
+
+Output (in `out/`):
+
+| file | what |
+|---|---|
+| `ring.svg`, `disk.svg` | engraving files in mm: black = dark module, red = cut line. Same canvas, so they stack |
+| `state0..3.png`, `states.png` | previews of each position (disk turned 0/90/180/270° clockwise relative to the ring) |
+| `ring.png`, `disk.png` | the two parts on their own |
+
+Every run checks each state with the built-in decoder (rqrr). `tools/verify_states.py` (ZXing + OpenCV, plus a photo
+simulation) and `tools/verify_svg.py` (rasterizes the SVGs, rotates the disk, composites, decodes) are independent checks:
+`pip install zxing-cpp opencv-python-headless`, and rsvg-convert for the SVG check.
+
+## Shapes
+
+* `--shape circle` (default): the disk spins inside the ring. It needs **detents**: in simulation the states still decode
+  about ±1° off-index (ZXing ±1.5°), but fail at ±2°.
+* `--shape plug`: a square plug with notched corners that you lift out, turn and drop back in. It doesn't need to be
+  round, so it holds ~50% more data. Same messages: version 5 (plug) vs. version 9 (circle).
+
+## Physical notes
+
+* **The cut should read dark** (dark backing plate behind the tag, or a blackened groove). Modules whose centre the cut
+  passes through are pinned dark (`--seam dark`). Use `--seam light` for a light gap, or `--seam free` to squeeze out
+  a bit more capacity at the cost of a few module errors along the seam.
+* `--module-mm` sets the physical size. The defaults give a ~32 mm round tag (circle, v9) or ~23 mm (plug, v5) at 0.4 mm/module.
+* Leave the area outside the code light. The ring extends past the code's corners and serves as the quiet zone.
+* There's an index tick at 12 o'clock on the ring (state 0 = disk as drawn in `disk.svg`).
+
+## How it works
+
+1. **Geometry.** The reader takes its orientation from the finders, which are on the ring. So the ring always looks
+   the same to the reader, and only the disk appears rotated. Each module is a variable: ring cells are shared by all
+   states, disk cells show up rotated, and cells the seam crosses are tied together across their 4-cell rotation orbit.
+   Function patterns of every state are pinned. That puts timing lines on all four sides of the disk, so **every state
+   has intact timing**. Only versions whose alignment pattern layout is rotation-symmetric work (v1–14 and a few above).
+2. **Message planning.** QR data starts in the bottom-right corner, which is always on the ring. That means every
+   state's bitstream begins on cells that all states share. A depth-first search lays out the segments: identical
+   aligned segments where the messages share text (shared text costs nothing on shared cells), zero-length segments
+   as identical filler, and per-message dynamic programming in the private disk stretches. Every bit is checked against
+   bits already pinned by other states.
+3. **Reed-Solomon as a linear system.** RS parity is linear over GF(2), so all states' parity equations go into one
+   matrix, solved by Gauss-Jordan elimination. The leftover freedom is filled randomly (`--seed`).
+4. **The capacity law.** Sum the states' equations and every ring variable cancels, because each state sees it the
+   same way. What's left only involves disk orbits. So roughly: *one state's EC bits must fit in (disk cells ÷ 4)*.
+   Ring area hardly helps; disk area is everything. When it doesn't fit, the tool spends a few EC codewords per block
+   as deliberate errors, choosing ring-heavy ones (`--spend-ec`, automatic by default, never more than half). It
+   reports how much correction is left for real damage.
+
+Tips: use EC level L (the default). Messages that share structure are cheapest: same length and a common prefix, like
+`HTTPS://X.CO/A…D`. Uppercase alphanumeric is cheaper than byte mode. Unrelated messages of different lengths work too,
+but need much bigger codes (about v20+).
+
+## Caveats
+
+* I verified with rqrr, ZXing, and OpenCV (both its detectors) on simulated renders. I haven't tested with a phone
+  camera on a physical part.
+* Zero-length segments are valid per spec, and those decoders accept them, but some readers might not. The planner
+  only uses them when messages don't share structure. The demo used none.
+* With big codes (v20+) and a dark seam, rqrr sometimes fails to detect the code. ZXing and OpenCV are fine.

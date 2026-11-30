@@ -1,0 +1,11 @@
+[package]
+name = "qrdial"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+rand = "0.8"
+rayon = "1.12.0"
+rqrr = "0.11.0"
