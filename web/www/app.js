@@ -161,6 +161,20 @@ function setBusy(on) {
   $('#cancel').hidden = !on;
   resultEl.classList.toggle('busy', on);
   for (const b of $$('.dl, #cw, #ccw, #states button')) b.disabled = on || !design;
+  checkStale();
+}
+
+// The shown design was made with `shownKey`; flag it when the form no longer matches.
+let shownKey = null;
+function paramsKey(p) {
+  const q = { ...p };
+  if (q.shape === 'plug') q.radius = null; else q.notch = null;   // hidden fields don't apply
+  return JSON.stringify(q);
+}
+function checkStale() {
+  const stale = !!design && shownKey !== paramsKey(readForm());
+  resultEl.classList.toggle('stale', stale);
+  $('#stale').hidden = !stale || busy;
 }
 
 function setStatus(html) { $('#status').innerHTML = html; }
@@ -211,6 +225,7 @@ function shade(g) { return `rgb(${g},${g},${g})`; }
 
 function show(res, params) {
   design = res;
+  shownKey = paramsKey(params);
   model = JSON.stringify(res.model);
   for (const u of urls) URL.revokeObjectURL(u);
   urls = [];
@@ -340,7 +355,7 @@ function pointerAngle(e) {
 }
 
 stage.addEventListener('pointerdown', (e) => {
-  if (!design || busy || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (!design || busy || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('button')) return;
   e.preventDefault();
   stage.setPointerCapture(e.pointerId);
   const { a } = pointerAngle(e);
@@ -535,7 +550,10 @@ fromHash();
 syncShapeFields();
 sourceLink();
 for (const el of $$('input[name=shape]')) el.addEventListener('change', syncShapeFields);
-$('#dice').addEventListener('click', () => { form.elements.seed.value = Math.floor(Math.random() * 1e6); });
+$('#dice').addEventListener('click', () => { form.elements.seed.value = Math.floor(Math.random() * 1e6); checkStale(); });
+form.addEventListener('input', checkStale);
+form.addEventListener('change', checkStale);
+$('#regen').addEventListener('click', () => run());
 $('#cancel').addEventListener('click', () => { killWorker(); });
 form.addEventListener('submit', (e) => { e.preventDefault(); run(); });
 form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input[type=text], input[type=number]')) { e.preventDefault(); run(); } });

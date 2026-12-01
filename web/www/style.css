@@ -186,3 +186,15 @@ footer p { max-width: 80ch; }
 .sound input { vertical-align: -1px; }
 .dl-group .label { text-transform: none; letter-spacing: 0; font-size: .85rem; }
 footer a { color: inherit; }
+
+/* shown design no longer matches the form */
+.stage img { transition: opacity .2s, filter .2s; }
+.result.stale #backing, .result.stale #ring, .result.stale #disk { opacity: .22; }
+.result.stale .states, .result.stale .facts, .result.stale .downloads, .result.stale .reads { opacity: .5; }
+.stale-banner {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(84%, 340px);
+  display: grid; gap: 10px; justify-items: center; text-align: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
+  padding: 14px 16px; font-size: .9rem; cursor: default;
+}
+.stale-banner[hidden] { display: none; }
