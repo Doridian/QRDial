@@ -58,7 +58,11 @@ rsvg-convert for the SVG check.
 ## Shapes
 
 * `--shape circle` (default): the disk spins inside the ring. It needs **detents**: in simulation the states still decode
-  about ±1° off-index (ZXing ±1.5°), but fail at ±2°.
+  about ±1° off-index (ZXing ±1.5°), but fail at ±2°. Rule of thumb: a state breaks once the outermost disk cells have
+  moved half a module, i.e. at about asin(0.5 / r) for a seam radius of r modules (the CLI summary prints r): ~2.9° at
+  r = 10, ~1.4° at r = 20, ~1.2° for the demo's r ≈ 24.7. Many edge cells cross that line at the same angle, so
+  errors arrive all at once and neither error correction nor the free modules can stretch it. Only the radius *in
+  modules* matters (bigger modules don't help); shorter or more similar messages, or the plug shape, give a smaller disk.
 * `--shape plug`: a square plug with notched corners that you lift out, turn and drop back in. It doesn't need to be
   round, so it holds ~50% more data. Same messages: version 5 (plug) vs. version 9 (circle).
 
