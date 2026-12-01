@@ -3,7 +3,7 @@
 use crate::gf2;
 use crate::plan;
 use crate::qr::{self, Cw, Ecl, Layout};
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use std::fmt::Write as _;
 use std::str::FromStr;
 use web_time::{Duration, Instant};
@@ -325,7 +325,7 @@ fn try_design(o: &Options, msgs: &[Vec<u8>], rots: &[usize], version: u8, mask: 
         }
         let neq = rows.len();
         let mut rng = rand::rngs::StdRng::seed_from_u64(o.seed);
-        let sol = match gf2::solve(rows, nfree, |_| rng.gen_bool(0.5)) {
+        let sol = match gf2::solve(rows, nfree, |_| rng.random_bool(0.5)) {
             Ok(sol) => sol,
             Err((rank, bad)) => { last_err = format!("system inconsistent at spend {spend} ({neq} equations, rank {rank}, {bad} contradictions, {nfree} free modules)"); continue; }
         };
