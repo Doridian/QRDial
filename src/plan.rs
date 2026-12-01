@@ -137,7 +137,7 @@ struct Search<'a> {
     nodes: usize,
     budget: usize,
     filler_bits: usize,
-    deadline: std::time::Instant,
+    deadline: web_time::Instant,
 }
 
 impl<'a> Search<'a> {
@@ -172,7 +172,7 @@ impl<'a> Search<'a> {
         let r = self.msgs.len();
         if self.done.iter().all(|&d| d) { return true; }
         self.nodes += 1;
-        if self.nodes % 64 == 0 && std::time::Instant::now() > self.deadline { self.nodes = self.budget + 1; }
+        if self.nodes % 64 == 0 && web_time::Instant::now() > self.deadline { self.nodes = self.budget + 1; }
         if self.nodes > self.budget || t >= self.ctx.cap { return false; }
         let key = (t, self.idx.clone(), self.done.clone());
         if self.memo.contains(&key) { return false; }
@@ -253,9 +253,9 @@ impl<'a> Search<'a> {
     }
 }
 
-pub fn plan(ctx: &Ctx, msgs: &[Vec<u8>], c: &mut Vec<Option<bool>>, budget: usize, limit: std::time::Duration) -> Result<(Vec<Vec<bool>>, PlanStats), String> {
+pub fn plan(ctx: &Ctx, msgs: &[Vec<u8>], c: &mut Vec<Option<bool>>, budget: usize, limit: web_time::Duration) -> Result<(Vec<Vec<bool>>, PlanStats), String> {
     let r = msgs.len();
-    let mut s = Search { ctx, msgs, c, log: vec![], idx: vec![0; r], done: vec![false; r], streams: vec![vec![]; r], memo: Default::default(), nodes: 0, budget, filler_bits: 0, deadline: std::time::Instant::now() + limit };
+    let mut s = Search { ctx, msgs, c, log: vec![], idx: vec![0; r], done: vec![false; r], streams: vec![vec![]; r], memo: Default::default(), nodes: 0, budget, filler_bits: 0, deadline: web_time::Instant::now() + limit };
     if s.dfs(0) {
         let st = PlanStats { filler_bits: s.filler_bits };
         Ok((s.streams, st))

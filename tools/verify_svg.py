@@ -5,7 +5,7 @@ def rast(name):
     svg = open(f"{d}/{name}.svg").read()
     svg = re.sub(r'<g id="cut".*?</g>', '', svg, flags=re.S)
     svg = re.sub(r'<path id="index-mark"[^>]*/>', '', svg)
-    clip = re.search(r'<clipPath id="c"><path clip-rule="evenodd" d="([^"]*)"', svg).group(1)
+    clip = re.search(r'<clipPath id="clip-[a-z]+"><path clip-rule="evenodd" d="([^"]*)"', svg).group(1)
     svg = svg.replace('<g id="modules"', f'<path fill="white" fill-rule="evenodd" d="{clip}"/><g id="modules"')
     open(f"/tmp/_{name}.svg", "w").write(svg)
     subprocess.run(["rsvg-convert", "-d", "600", "-p", "600", "-o", f"/tmp/_{name}.png", f"/tmp/_{name}.svg"], check=True)

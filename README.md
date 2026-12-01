@@ -3,6 +3,28 @@
 A QR code split into a fixed **outer ring** (finder patterns) and a **rotating inner disk**.
 Each 90° position of the disk reads as a different, fully standards-valid QR code.
 
+## In the browser
+
+The web app (GitHub Pages, built from `web/`) runs the same Rust code compiled to WebAssembly, entirely client-side:
+enter up to four messages, pick the shape and options, then grab the preview and turn it. The disk clicks into place
+every 90° (the plug lifts out, turns and drops back in), and a QR decoder shows what a camera would read at the current
+angle, including in between positions. You can download the engraving SVGs and preview PNGs, and copy the equivalent
+CLI command. The page URL keeps the parameters, so you can share a link to a design.
+
+Run it locally:
+
+```
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130   # must match web/Cargo.toml
+./web/build.sh
+python3 -m http.server -d web/www 8000            # any static file server works
+```
+
+Deployment: `.github/workflows/pages.yml` runs the tests, builds the site and deploys it on every push to `main`.
+In the repository settings, set *Pages → Source* to **GitHub Actions** once.
+
+## Command line
+
 ```
 cargo build --release
 ./target/release/qrdial -m HTTPS://X.CO/A -m HTTPS://X.CO/B -m HTTPS://X.CO/C -m HTTPS://X.CO/D
@@ -16,9 +38,21 @@ Output (in `out/`):
 | `state0..3.png`, `states.png` | previews of each position (disk turned 0/90/180/270° clockwise relative to the ring) |
 | `ring.png`, `disk.png` | the two parts on their own |
 
-Every run checks each state with the built-in decoder (rqrr). `tools/verify_states.py` (ZXing + OpenCV, plus a photo
-simulation) and `tools/verify_svg.py` (rasterizes the SVGs, rotates the disk, composites, decodes) are independent checks:
-`pip install zxing-cpp opencv-python-headless`, and rsvg-convert for the SVG check.
+`qrdial --help` lists every option. Every run checks each state with the built-in decoder (rqrr).
+`tools/verify_states.py` (ZXing + OpenCV, plus a photo simulation) and `tools/verify_svg.py` (rasterizes the SVGs,
+rotates the disk, composites, decodes) are independent checks: `pip install zxing-cpp opencv-python-headless`, and
+rsvg-convert for the SVG check.
+
+## Code layout
+
+| path | what |
+|---|---|
+| `src/qr.rs` | QR model 2 machinery: function patterns, zigzag placement, blocks, Reed-Solomon, masks |
+| `src/plan.rs` | message planner (segment layout shared across states) |
+| `src/gf2.rs` | GF(2) linear solver (rayon-parallel for big systems with the `parallel` feature) |
+| `src/design.rs` | geometry, the joint solve, verification, SVG/raster output; the library API (`qrdial::solve`) |
+| `src/bin/qrdial.rs` | the CLI (feature `cli`, on by default) |
+| `web/` | wasm-bindgen wrapper (`web/src`) and the static site (`web/www`) |
 
 ## Shapes
 
@@ -66,4 +100,7 @@ but need much bigger codes (about v20+).
   camera on a physical part.
 * Zero-length segments are valid per spec, and those decoders accept them, but some readers might not. The planner
   only uses them when messages don't share structure. The demo used none.
-* With big codes (v20+) and a dark seam, rqrr sometimes fails to detect the code. ZXing and OpenCV are fine.
+* With big codes (v20+) and a dark seam, rqrr sometimes fails to detect the code. ZXing and OpenCV are fine. The web
+  app uses rqrr, so a big design can show a failed check there even though phones read it.
+* The planner has a time limit per attempt, so on a slow machine (or in the browser) a borderline design can need a
+  bigger version than it would natively. Raise the time limit under *Advanced* if that happens.

@@ -1,4 +1,5 @@
-//! Dense GF(2) linear system solver (Gauss-Jordan, rayon-parallel elimination).
+//! Dense GF(2) linear system solver (Gauss-Jordan; elimination is rayon-parallel with the `parallel` feature).
+#[cfg(feature = "parallel")]
 use rayon::prelude::*;
 
 #[derive(Clone)]
@@ -12,7 +13,7 @@ impl Row {
 
 pub struct Solution { pub rank: usize, pub nvars: usize, pub values: Vec<bool> }
 
-/// Solve; free variables are filled from `free_value`. Returns None if inconsistent.
+/// Solve; free variables are filled from `free_value`. On inconsistency returns Err((rank, contradictions)).
 pub fn solve(mut rows: Vec<Row>, nvars: usize, mut free_value: impl FnMut(usize) -> bool) -> Result<Solution, (usize, usize)> {
     let trivial_bad = rows.iter().filter(|r| r.is_zero() && r.rhs).count();
     rows.retain(|r| !r.is_zero());
@@ -26,13 +27,17 @@ pub fn solve(mut rows: Vec<Row>, nvars: usize, mut free_value: impl FnMut(usize)
         let Some(p) = (r..rows.len()).find(|&i| rows[i].bits[w] & m != 0) else { continue };
         rows.swap(r, p);
         let piv = rows[r].clone();
-        rows.par_iter_mut().enumerate().for_each(|(i, row)| {
+        let eliminate = |(i, row): (usize, &mut Row)| {
             if i != r && row.bits[w] & m != 0 {
-                // only words from w onward can be nonzero in pivot beyond eliminated cols? not in RREF; do all
                 for (a, b) in row.bits.iter_mut().zip(piv.bits.iter()) { *a ^= *b; }
                 row.rhs ^= piv.rhs;
             }
-        });
+        };
+        // threads only pay off on big systems; small ones are faster serially
+        #[cfg(feature = "parallel")]
+        if rows.len() * piv.bits.len() > 1 << 16 { rows.par_iter_mut().enumerate().for_each(eliminate); } else { rows.iter_mut().enumerate().for_each(eliminate); }
+        #[cfg(not(feature = "parallel"))]
+        rows.iter_mut().enumerate().for_each(eliminate);
         pivots.push((r, col));
         r += 1;
     }
