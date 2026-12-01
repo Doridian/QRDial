@@ -92,7 +92,7 @@ fn run(args: Args) -> Result<bool, String> {
         msgs: args.msgs.clone(), rots: args.rot.clone(), version: args.version, ecl: args.ecl, mask: args.mask,
         radius: args.radius, shape: args.shape, notch: args.notch, seam: args.seam, gap: args.gap, outer: args.outer,
         seed: args.seed, spend_ec: args.spend_ec, time_limit: args.time_limit, budget: args.budget,
-        kanji_filler: args.kanji_filler,
+        kanji_filler: args.kanji_filler, gap_shade: args.gap_shade,
     };
     let rots = opts.rotations()?;
     for (m, r) in args.msgs.iter().zip(&rots) { println!("state {r} ({:>3}°): {m:?}", r * 90); }

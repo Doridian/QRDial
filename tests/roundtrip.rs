@@ -28,6 +28,12 @@ fn circle_two_states() {
     check(Shape::Circle, &["HELLO", "WORLD"], Some(vec![0, 1]));
 }
 
+/// v11 with a dark seam is a valid code but rqrr misreads its grid size once rendered; the solver must skip it.
+#[test]
+fn circle_four_states_mixed_lengths() {
+    check(Shape::Circle, &["HTTPS://X.CO/A", "HTTPS://X.CO/BB", "HTTPS://X.CO/C", "HTTPS://X.CO/D"], None);
+}
+
 #[test]
 fn rejects_bad_input() {
     let o = Options { msgs: vec!["A".into(), "B".into()], rots: Some(vec![1, 1]), ..Options::default() };
