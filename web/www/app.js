@@ -1,4 +1,4 @@
-// qrdial web front end: form -> wasm worker -> interactive dial + downloads.
+// QRDial web front end: form -> wasm worker -> interactive dial + downloads.
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];

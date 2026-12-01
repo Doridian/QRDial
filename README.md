@@ -1,4 +1,4 @@
-# qrdial
+# QRDial
 
 A QR code split into a fixed **outer ring** (finder patterns) and a **rotating inner disk**.
 Each 90° position of the disk reads as a different, fully standards-valid QR code.
