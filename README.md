@@ -96,8 +96,8 @@ but need much bigger codes (about v20+).
 
 ## Caveats
 
-* I verified with rqrr, ZXing, and OpenCV (both its detectors) on simulated renders. I haven't tested with a phone
-  camera on a physical part.
+* Verified with rqrr, ZXing, and OpenCV (both its detectors) on simulated renders, and scanned successfully with the
+  camera on two different iPhones.
 * Zero-length segments are valid per spec, and those decoders accept them, but some readers might not. The planner
   only uses them when messages don't share structure. The demo used none.
 * With big codes (v20+) and a dark seam, rqrr sometimes fails to detect the code. ZXing and OpenCV are fine. The web
