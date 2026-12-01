@@ -69,6 +69,8 @@ pub struct Options {
     pub time_limit: f64,
     pub budget: usize,
     pub kanji_filler: bool,
+    /// Gray level of the seam gap when rendering a candidate for the decode check. None = the seam's default.
+    pub gap_shade: Option<u8>,
 }
 
 impl Default for Options {
@@ -76,7 +78,7 @@ impl Default for Options {
         Options {
             msgs: vec![], rots: None, version: None, ecl: Ecl::L, mask: None, radius: None, shape: Shape::Circle,
             notch: None, seam: Seam::Dark, gap: 0.15, outer: None, seed: 1, spend_ec: None, time_limit: 2.0,
-            budget: 50_000, kanji_filler: false,
+            budget: 50_000, kanji_filler: false, gap_shade: None,
         }
     }
 }
@@ -362,6 +364,7 @@ pub fn solve(o: &Options, progress: &mut dyn FnMut(Event)) -> Result<Solved, Str
     let msgs: Vec<Vec<u8>> = o.msgs.iter().map(|m| m.as_bytes().to_vec()).collect();
     let versions: Vec<u8> = match o.version { Some(v) => vec![v], None => (1..=40).collect() };
     let masks: Vec<u8> = match o.mask { Some(m) => vec![m], None => (0..8).collect() };
+    let mut render_failed = false;
     for &v in &versions {
         // cheap pre-filter: equations vs. modules
         let l = Layout::new(v, o.ecl, 0);
@@ -400,13 +403,24 @@ pub fn solve(o: &Options, progress: &mut dyn FnMut(Event)) -> Result<Solved, Str
             let t = Instant::now();
             match try_design(o, &msgs, &rots, v, mk, r, outer, &spends, plug) {
                 Ok(d) => {
+                    let s = Solved { design: d, msgs: o.msgs.clone(), rots: rots.clone(), seam: o.seam };
+                    // A valid code can still be misread once rendered (e.g. the seam line crossing the timing
+                    // pattern makes the reader miscount the grid size). Only accept designs that decode.
+                    if let Err(e) = s.render_check(o.gap_shade.unwrap_or(o.seam.default_gap_shade())) {
+                        render_failed = true;
+                        progress(Event::AttemptFailed { version: v, radius: r, mask: mk, reason: &e });
+                        continue;
+                    }
                     progress(Event::Solved { version: v, mask: mk, seconds: t.elapsed().as_secs_f64() });
-                    return Ok(Solved { design: d, msgs: o.msgs.clone(), rots, seam: o.seam });
+                    return Ok(s);
                 }
                 Err(e) => progress(Event::AttemptFailed { version: v, radius: r, mask: mk, reason: &e }),
             }
         }}
         progress(Event::VersionFailed { version: v });
+    }
+    if render_failed {
+        return Err("no solution found — some designs solved but didn't decode once rendered (the seam line confuses the reader); try a light seam, another radius or version, fewer/shorter/more similar messages, or the plug shape".into());
     }
     Err("no solution found — try fewer/shorter/more similar messages, EC level L, or the plug shape".into())
 }
@@ -462,6 +476,15 @@ impl Solved {
             if wrong > self.design.spend { return Err(format!("{wrong} wrong EC codewords in block {b}")); }
         }
         for (t, &b) in mb.iter().enumerate() { if (data[t / 8] & (0x80 >> (t % 8)) != 0) != b { return Err(format!("message bit {t} wrong")); } }
+        Ok(())
+    }
+
+    /// Render every assigned state at its exact position and check that the decoder reads the right message.
+    pub fn render_check(&self, gap_shade: u8) -> Result<(), String> {
+        for (&k, m) in self.rots.iter().zip(&self.msgs) {
+            let got = decode(&self.render(k as f64 * 90.0, 8, gap_shade, true, true));
+            if !got.iter().any(|s| s == m) { return Err(format!("rendered state {k} doesn't decode (read {got:?})")); }
+        }
         Ok(())
     }
 

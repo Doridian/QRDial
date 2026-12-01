@@ -38,7 +38,8 @@ Output (in `out/`):
 | `state0..3.png`, `states.png` | previews of each position (disk turned 0/90/180/270° clockwise relative to the ring) |
 | `ring.png`, `disk.png` | the two parts on their own |
 
-`qrdial --help` lists every option. Every run checks each state with the built-in decoder (rqrr).
+`qrdial --help` lists every option. The solver only accepts designs whose rendered states decode with the built-in
+decoder (rqrr).
 `tools/verify_states.py` (ZXing + OpenCV, plus a photo simulation) and `tools/verify_svg.py` (rasterizes the SVGs,
 rotates the disk, composites, decodes) are independent checks: `pip install zxing-cpp opencv-python-headless`, and
 rsvg-convert for the SVG check.
@@ -100,8 +101,11 @@ but need much bigger codes (about v20+).
   camera on two different iPhones.
 * Zero-length segments are valid per spec, and those decoders accept them, but some readers might not. The planner
   only uses them when messages don't share structure. The demo used none.
-* With big codes (v20+) and a dark seam, rqrr sometimes fails to detect the code. ZXing and OpenCV are fine. The web
-  app uses rqrr, so a big design can show a failed check there even though phones read it.
+* A design can be valid code-for-code and still misread once rendered: from about v11 up the dark seam line can cut
+  through the timing patterns, and rqrr then miscounts the grid size. So the solver renders every candidate and only
+  accepts it if every state decodes, moving on to another radius, mask or version otherwise. This can pick a bigger
+  version than strictly needed (ZXing and OpenCV may well have read the smaller one). If nothing decodes, try
+  `--seam light`.
 * The planner has a time limit per attempt, so on a slow machine (or in the browser) a borderline design can need a
   bigger version than it would natively. Raise the time limit under *Advanced* if that happens.
 

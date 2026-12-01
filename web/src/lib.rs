@@ -98,6 +98,7 @@ fn options(p: &Params) -> Result<Options, String> {
         msgs: p.msgs.clone(), rots: p.rots.clone(), version: p.version, ecl, mask: p.mask, radius: p.radius,
         shape: p.shape.parse::<Shape>()?, notch: p.notch, seam: p.seam.parse::<Seam>()?, gap: p.gap, outer: p.outer,
         seed: p.seed, spend_ec: p.spend_ec, time_limit: p.time_limit, budget: p.budget, kanji_filler: p.kanji_filler,
+        gap_shade: None,
     })
 }
 
