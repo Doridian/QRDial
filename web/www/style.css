@@ -185,3 +185,4 @@ footer p { max-width: 80ch; }
 .sound { white-space: nowrap; margin-left: .4em; cursor: pointer; }
 .sound input { vertical-align: -1px; }
 .dl-group .label { text-transform: none; letter-spacing: 0; font-size: .85rem; }
+footer a { color: inherit; }

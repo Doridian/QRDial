@@ -104,3 +104,8 @@ but need much bigger codes (about v20+).
   app uses rqrr, so a big design can show a failed check there even though phones read it.
 * The planner has a time limit per attempt, so on a slow machine (or in the browser) a borderline design can need a
   bigger version than it would natively. Raise the time limit under *Advanced* if that happens.
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE). The QR tables in `src/qr.rs` follow Nayuki's
+[qrcodegen](https://github.com/nayuki/QR-Code-generator) (MIT).

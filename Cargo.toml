@@ -6,6 +6,8 @@ name = "qrdial"
 version = "0.1.0"
 edition = "2024"
 description = "A QR code with a rotating inner disk: every quarter turn reads as a different, valid QR code"
+license = "AGPL-3.0-only"
+repository = "https://github.com/Doridian/QRDial"
 
 [features]
 default = ["cli", "parallel"]
