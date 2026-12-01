@@ -15,7 +15,7 @@ cli = ["dep:clap", "dep:image"]
 parallel = ["dep:rayon"]
 
 [dependencies]
-rand = { version = "0.8", default-features = false, features = ["std_rng"] }
+rand = { version = "0.10", default-features = false, features = ["std_rng"] }
 rqrr = { version = "0.11.0", default-features = false }
 web-time = "1.1"
 clap = { version = "4.6.10", features = ["derive"], optional = true }
