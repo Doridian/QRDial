@@ -1,5 +1,7 @@
 // QRDial web front end: form -> wasm worker -> interactive dial + downloads.
 
+import { createXray } from './xray.js';
+
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
@@ -10,7 +12,8 @@ const PNG_PPM = 10;     // pixels per module for PNG downloads
 
 const form = $('#form');
 const stage = $('#stage');
-const disk = $('#disk');
+const disk = $('#disk');          // wrapper that turns: the disk picture + its x-ray overlay
+const diskImg = $('#disk-img');
 const ring = $('#ring');
 const backing = $('#backing');
 const resultEl = $('#result');
@@ -233,7 +236,7 @@ function show(res, params) {
   const r = res.geometry.outer * res.module_mm;
   backing.src = svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${C} ${C}"><circle cx="${C / 2}" cy="${C / 2}" r="${r}" fill="${shade(res.gap_shade)}"/></svg>`);
   ring.src = svgUrl(res.ring_preview);
-  disk.src = svgUrl(res.disk_preview);
+  diskImg.src = svgUrl(res.disk_preview);
   stage.classList.toggle('plug', res.shape === 'plug');
   $('#placeholder').hidden = true;
   $('#drag-hint').firstChild.textContent = res.shape === 'plug'
@@ -268,6 +271,7 @@ function show(res, params) {
   ];
   $('#facts').innerHTML = facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 
+  xray.load(res);
   $('#cli').textContent = cliCommand(params, res);
   $('#summary').textContent = res.summary;
   showState();
@@ -362,12 +366,14 @@ stage.addEventListener('pointerdown', (e) => {
   drag = { id: e.pointerId, last: a, raw: rot };
   lastDetent = nearest(rot);
   stage.classList.add('dragging');
+  xray.leave();
   disk.classList.remove('settle');
   if (isPlug()) { disk.classList.add('lifted'); tick(false); }
 });
 
 stage.addEventListener('pointermove', (e) => {
-  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag) { xray.pointer(e); return; }
+  if (e.pointerId !== drag.id) return;
   const { a, d } = pointerAngle(e);
   if (d < 10) { drag.last = a; return; }     // too close to the centre to get a stable angle
   let delta = a - drag.last;
@@ -391,6 +397,7 @@ function endDrag(e) {
   settleTo(nearest(raw), true);
 }
 stage.addEventListener('pointerup', endDrag);
+stage.addEventListener('pointerleave', () => xray.leave());
 stage.addEventListener('pointercancel', endDrag);
 
 function settleTo(n, fromDrag) {
@@ -401,7 +408,7 @@ function settleTo(n, fromDrag) {
   else if (!fromDrag) setTimeout(() => tick(false), 200); // button/key turn: click when it arrives
   else if (n !== lastDetent) tick(false);                 // released before it clicked in
   lastDetent = n;
-  showState();
+  showState(true);
 }
 
 // Turn by whole quarter turns (buttons, keys, state list).
@@ -433,9 +440,10 @@ stage.addEventListener('keydown', (e) => {
   if (e.key === 'Home') { e.preventDefault(); turnTo(0); }
 });
 
-function showState() {
+function showState(animated) {
   if (!design) return;
   const k = mod4(nearest(rot) / 90);
+  xray.setState(k, animated ? 340 : 0);
   $$('#states li').forEach((li, i) => li.classList.toggle('active', i === k));
   const s = design.states[k];
   setReads(s.decoded);
@@ -534,6 +542,11 @@ $('#copy-cli').addEventListener('click', async (e) => {
   catch { e.target.textContent = 'Select & copy'; }
   setTimeout(() => { e.target.textContent = 'Copy'; }, 1500);
 });
+
+// ---------------------------------------------------------------- behind the scenes
+
+const xray = createXray({ stage, panel: $('#xr-panel'), onTurnTo: (k) => turnTo(k) });
+for (const el of $$('input[name=lens]')) el.addEventListener('change', () => xray.setLens(el.value));
 
 // ---------------------------------------------------------------- init
 

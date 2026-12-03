@@ -687,3 +687,187 @@ fn svg_part(g: &Geo, cells: &[Option<bool>], mm: f64, is_ring: bool, style: SvgS
     s.push_str("</svg>\n");
     s
 }
+
+// ---------------------------------------------------------------- anatomy (for explaining a design)
+
+/// What a module of the reading grid is for, when it isn't data.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FuncKind { Finder, Separator, Timing, Alignment, Format, Version, DarkModule }
+
+/// Which function pattern covers cell (x, y), if any.
+pub fn func_kind(l: &Layout, x: usize, y: usize) -> Option<FuncKind> {
+    l.func[y * l.size + x]?;
+    let s = l.size;
+    for (fx, fy) in [(0, 0), (s - 7, 0), (0, s - 7)] {
+        let near = |a: usize, f: usize| a + 1 >= f && a <= f + 7;
+        if near(x, fx) && near(y, fy) {
+            let inside = x >= fx && x < fx + 7 && y >= fy && y < fy + 7;
+            return Some(if inside { FuncKind::Finder } else { FuncKind::Separator });
+        }
+    }
+    if x == 8 && y == s - 8 { return Some(FuncKind::DarkModule); }
+    let al = qr::alignment_positions(l.version, s);
+    let n = al.len();
+    for i in 0..n { for j in 0..n {
+        if (i == 0 && j == 0) || (i == 0 && j == n - 1) || (i == n - 1 && j == 0) { continue; }
+        if x.abs_diff(al[i]) <= 2 && y.abs_diff(al[j]) <= 2 { return Some(FuncKind::Alignment); }
+    }}
+    if x == 6 || y == 6 { return Some(FuncKind::Timing); }
+    if x == 8 || y == 8 { return Some(FuncKind::Format); }
+    Some(FuncKind::Version)
+}
+
+/// Meaning of a run of bits in one state's data stream.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Field {
+    /// 4-bit mode indicator of a segment
+    Mode,
+    /// character count of a segment
+    Count,
+    /// encoded characters
+    Text,
+    /// 0000 end-of-message marker
+    Terminator,
+}
+
+/// A run of bits in one state's data stream, at data-bit positions `start..start + len`.
+#[derive(Clone, Debug)]
+pub struct Piece {
+    pub start: usize,
+    pub len: usize,
+    pub field: Field,
+    /// index of the segment this belongs to
+    pub seg: usize,
+    /// "numeric", "alphanumeric", "byte" or "kanji"
+    pub mode: &'static str,
+    /// characters encoded by a Text piece
+    pub text: String,
+    /// the segment has no characters (identical filler shared by all states)
+    pub filler: bool,
+}
+
+/// How one state's message is laid out in the data bits.
+pub struct StateAnatomy {
+    pub rot: usize,
+    pub msg: Option<String>,
+    /// reading-grid module values for this state ('1' dark)
+    pub grid: Vec<bool>,
+    pub pieces: Vec<Piece>,
+    /// (block, index) of EC codewords that are deliberately wrong in this state
+    pub wrong_ec: Vec<(usize, usize)>,
+}
+
+/// Everything needed to show which module does what.
+pub struct Anatomy {
+    pub func: Vec<Option<FuncKind>>,
+    pub class: Vec<Class>,
+    /// seam modules pinned to the cut's colour
+    pub pinned: Vec<bool>,
+    /// cells in reading order (zigzag), including remainder bits at the end
+    pub zigzag: Vec<usize>,
+    /// interleaved codeword order
+    pub codewords: Vec<Cw>,
+    pub block_data_len: Vec<usize>,
+    pub ecc_len: usize,
+    pub states: Vec<StateAnatomy>,
+}
+
+fn parse_stream(bits: &[bool], ver: u8) -> Vec<Piece> {
+    const ALNUM: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+    let rd = |t: usize, n: usize| (t..t + n).fold(0u32, |a, i| a << 1 | bits.get(i).copied().unwrap_or(false) as u32);
+    let tier = if ver <= 9 { 0 } else if ver <= 26 { 1 } else { 2 };
+    let mut out = Vec::new();
+    let (mut t, mut seg) = (0usize, 0usize);
+    while t + 4 <= bits.len() {
+        let m = rd(t, 4);
+        let (mode, cb) = match m {
+            1 => ("numeric", [10, 12, 14][tier]),
+            2 => ("alphanumeric", [9, 11, 13][tier]),
+            4 => ("byte", [8, 16, 16][tier]),
+            8 => ("kanji", [8, 10, 12][tier]),
+            _ => {
+                out.push(Piece { start: t, len: 4, field: Field::Terminator, seg, mode: "", text: String::new(), filler: false });
+                break;
+            }
+        };
+        let count = rd(t + 4, cb) as usize;
+        let filler = count == 0;
+        out.push(Piece { start: t, len: 4, field: Field::Mode, seg, mode, text: String::new(), filler });
+        out.push(Piece { start: t + 4, len: cb, field: Field::Count, seg, mode, text: count.to_string(), filler });
+        t += 4 + cb;
+        let mut left = count;
+        while left > 0 {
+            let (n, w) = match mode {
+                "numeric" => { let n = left.min(3); (n, [0, 4, 7, 10][n]) }
+                "alphanumeric" => { let n = left.min(2); (n, [0, 6, 11][n]) }
+                _ => (1, 8),
+            };
+            let v = rd(t, w);
+            let text = match mode {
+                "numeric" => format!("{:0width$}", v, width = n),
+                "alphanumeric" if n == 2 => format!("{}{}", ALNUM[(v / 45) as usize % 45] as char, ALNUM[(v % 45) as usize] as char),
+                "alphanumeric" => (ALNUM[v as usize % 45] as char).to_string(),
+                _ => match char::from_u32(v) { Some(c) if !c.is_control() => c.to_string(), _ => format!("\\x{v:02x}") },
+            };
+            out.push(Piece { start: t, len: w, field: Field::Text, seg, mode, text, filler: false });
+            t += w;
+            left -= n;
+        }
+        seg += 1;
+    }
+    out
+}
+
+impl Solved {
+    /// Which module does what, for every state (exact 90° positions).
+    pub fn anatomy(&self) -> Anatomy {
+        let d = &self.design;
+        let l = &d.layout;
+        let g = &d.geo;
+        let size = g.size;
+        let n = size * size;
+        let pinned = (0..n).map(|p| {
+            if self.seam == Seam::Free || g.class[p] != Class::Seam || l.func[p].is_some() { return false; }
+            let (cx, cy) = ((p % size) as f64 + 0.5 - g.c, (p / size) as f64 + 0.5 - g.c);
+            ((cx * cx + cy * cy).sqrt() - g.r).abs() < g.gap / 2.0 + 0.2
+        }).collect();
+        let div = qr::rs_divisor(l.ecc_len);
+        let states = (0..4).map(|k| {
+            let grid = self.reading_grid(k);
+            let idx = self.rots.iter().position(|&r| r == k);
+            let msg = idx.map(|i| self.msgs[i].clone());
+            let pieces = match idx { Some(i) => parse_stream(&d.msg_bits[i], l.version), None => vec![] };
+            // EC codewords that don't match the data (the ones spent on the design)
+            let mut data = vec![0u8; l.num_data_codewords()];
+            let mut ecc = vec![vec![0u8; l.ecc_len]; l.block_data_len.len()];
+            for i in 0..l.num_codewords * 8 {
+                let p = l.zigzag[i];
+                if grid[p] ^ qr::mask_bit(l.mask, p % size, p / size) {
+                    match l.cw_map[i / 8] {
+                        Cw::Data { global } => data[global] |= 0x80 >> (i % 8),
+                        Cw::Ecc { block, idx } => ecc[block][idx] |= 0x80 >> (i % 8),
+                    }
+                }
+            }
+            let mut wrong_ec = Vec::new();
+            if idx.is_some() {
+                for (b, e) in ecc.iter().enumerate() {
+                    let off = l.block_offset(b);
+                    let want = qr::rs_remainder(&data[off..off + l.block_data_len[b]], &div);
+                    for (j, (a, c)) in want.iter().zip(e).enumerate() { if a != c { wrong_ec.push((b, j)); } }
+                }
+            }
+            StateAnatomy { rot: k, msg, grid, pieces, wrong_ec }
+        }).collect();
+        Anatomy {
+            func: (0..n).map(|p| func_kind(l, p % size, p / size)).collect(),
+            class: g.class.clone(),
+            pinned,
+            zigzag: l.zigzag.clone(),
+            codewords: l.cw_map.clone(),
+            block_data_len: l.block_data_len.clone(),
+            ecc_len: l.ecc_len,
+            states,
+        }
+    }
+}

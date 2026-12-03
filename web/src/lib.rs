@@ -4,7 +4,8 @@
 //! `generate` returns a `model` (geometry + module values of both parts). `render` and `decode_at`
 //! take that model back, so they don't depend on state kept inside a particular worker.
 
-use qrdial::design::{build_geo, Parts};
+use qrdial::design::{build_geo, Class, Field, FuncKind, Parts};
+use qrdial::qr::Cw;
 use qrdial::{Ecl, Event, Options, Seam, Shape, SvgStyle};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
@@ -89,6 +90,56 @@ struct Output {
     disk_svg: String,
     ring_preview: String,
     disk_preview: String,
+    anatomy: AnatomyOut,
+}
+
+/// Which module does what (see `qrdial::Anatomy`), compact for the "X-ray" view.
+#[derive(Serialize)]
+struct AnatomyOut {
+    /// per cell: 'r' ring, 'd' disk, 's' seam, 'p' seam pinned to the cut's colour
+    part: String,
+    /// per cell: function pattern ('F' finder, 'S' separator, 'T' timing, 'A' alignment, 'O' format,
+    /// 'V' version, 'K' dark module) or '.' for data/EC
+    func: String,
+    /// cells in reading order; bit i belongs to codeword i / 8, anything past the codewords is remainder
+    zigzag: Vec<usize>,
+    /// interleaved codewords: [0, global data index] or [1, block, index within the block's EC]
+    codewords: Vec<Vec<usize>>,
+    block_data_len: Vec<usize>,
+    ecc_len: usize,
+    states: Vec<StateAnatomyOut>,
+}
+
+#[derive(Serialize)]
+struct StateAnatomyOut {
+    rot: usize,
+    msg: Option<String>,
+    grid: String,
+    /// [start bit, length, field ('m' mode, 'c' count, 't' text, 'e' end), segment, mode, text, filler]
+    pieces: Vec<(usize, usize, char, usize, &'static str, String, bool)>,
+    wrong_ec: Vec<(usize, usize)>,
+}
+
+fn anatomy(s: &qrdial::Solved) -> AnatomyOut {
+    let a = s.anatomy();
+    AnatomyOut {
+        part: a.class.iter().zip(&a.pinned).map(|(c, &pin)| match c { Class::Ring => 'r', Class::Disk => 'd', Class::Seam if pin => 'p', Class::Seam => 's' }).collect(),
+        func: a.func.iter().map(|f| match f {
+            None => '.', Some(FuncKind::Finder) => 'F', Some(FuncKind::Separator) => 'S', Some(FuncKind::Timing) => 'T',
+            Some(FuncKind::Alignment) => 'A', Some(FuncKind::Format) => 'O', Some(FuncKind::Version) => 'V', Some(FuncKind::DarkModule) => 'K',
+        }).collect(),
+        zigzag: a.zigzag,
+        codewords: a.codewords.iter().map(|c| match *c { Cw::Data { global } => vec![0, global], Cw::Ecc { block, idx } => vec![1, block, idx] }).collect(),
+        block_data_len: a.block_data_len,
+        ecc_len: a.ecc_len,
+        states: a.states.into_iter().map(|st| StateAnatomyOut {
+            rot: st.rot,
+            msg: st.msg,
+            grid: st.grid.iter().map(|&b| if b { '1' } else { '0' }).collect(),
+            pieces: st.pieces.into_iter().map(|p| (p.start, p.len, match p.field { Field::Mode => 'm', Field::Count => 'c', Field::Text => 't', Field::Terminator => 'e' }, p.seg, p.mode, p.text, p.filler)).collect(),
+            wrong_ec: st.wrong_ec,
+        }).collect(),
+    }
 }
 
 fn options(p: &Params) -> Result<Options, String> {
@@ -159,6 +210,7 @@ pub fn generate(params: &str, progress: &js_sys::Function) -> Result<String, JsE
         disk_svg: solved.svg(false, mm, SvgStyle::Engrave),
         ring_preview: solved.svg(true, mm, SvgStyle::Preview),
         disk_preview: solved.svg(false, mm, SvgStyle::Preview),
+        anatomy: anatomy(&solved),
     };
     serde_json::to_string(&out).map_err(|e| JsError::new(&e.to_string()))
 }

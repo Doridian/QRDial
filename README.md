@@ -11,6 +11,12 @@ every 90° (the plug lifts out, turns and drops back in), and a QR decoder shows
 angle, including in between positions. You can download the engraving SVGs and preview PNGs, and copy the equivalent
 CLI command. The page URL keeps the parameters, so you can share a link to a design.
 
+*Behind the scenes* colours every module by what it does in the position shown: which piece it's on, the QR skeleton
+(finders, timing, alignment, format info, data, error correction), what the data bits spell out, and the order a
+reader goes through them. Point at a module to see its job, and where the same disk module ends up (and what it does)
+in the other positions. In the *Message* view, a bar per position lines up the bitstreams against the stretches that
+land on the shared ring.
+
 Run it locally:
 
 ```

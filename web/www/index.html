@@ -91,10 +91,22 @@
 
   <section class="panel result" id="result">
     <div class="stage-wrap">
+      <div class="view-bar">
+        <span class="label">Behind the scenes</span>
+        <div class="seg" role="radiogroup" aria-label="Behind-the-scenes view" id="lens">
+          <label><input type="radio" name="lens" value="off" checked><span>Off</span></label>
+          <label><input type="radio" name="lens" value="parts"><span>Pieces</span></label>
+          <label><input type="radio" name="lens" value="structure"><span>Skeleton</span></label>
+          <label><input type="radio" name="lens" value="message"><span>Message</span></label>
+          <label><input type="radio" name="lens" value="order"><span>Reading order</span></label>
+        </div>
+      </div>
       <div class="stage" id="stage" tabindex="0" role="slider" aria-label="Disk rotation" aria-valuemin="0" aria-valuemax="270" aria-valuenow="0" aria-valuetext="0°">
-        <img id="backing" alt="" draggable="false">
-        <img id="ring" alt="Fixed outer ring" draggable="false">
-        <img id="disk" alt="Rotating inner part" draggable="false">
+        <img id="backing" class="layer" alt="" draggable="false">
+        <img id="ring" class="layer" alt="Fixed outer ring" draggable="false">
+        <svg id="xr-ring" class="layer xr" aria-hidden="true"></svg>
+        <div id="disk" class="layer"><img id="disk-img" alt="Rotating inner part" draggable="false"><svg id="xr-disk" class="xr" aria-hidden="true"></svg></div>
+        <svg id="xr-hl" class="layer xr" aria-hidden="true"></svg>
         <div class="placeholder" id="placeholder"><span>Working…</span></div>
         <div class="stale-banner" id="stale" hidden>
           <span>Settings changed. This preview is for the previous settings.</span>
@@ -106,6 +118,7 @@
         <div class="reads" id="reads"><span class="cam">Camera reads</span><b id="reads-text">–</b></div>
         <button type="button" id="cw" title="Turn 90° clockwise" aria-label="Turn clockwise">↻</button>
       </div>
+      <div class="xr-panel" id="xr-panel" hidden></div>
       <p class="hint center" id="drag-hint">Drag the disk to turn it. It clicks into place every 90°. <label class="sound"><input type="checkbox" id="sound" checked> sound</label></p>
     </div>
 
