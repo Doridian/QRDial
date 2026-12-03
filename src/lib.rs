@@ -8,5 +8,5 @@ pub mod gf2;
 pub mod plan;
 pub mod qr;
 
-pub use design::{decode, solve, Event, Gray, Options, Seam, Shape, Solved, SvgStyle};
+pub use design::{decode, solve, Anatomy, Event, Gray, Options, Seam, Shape, Solved, SvgStyle};
 pub use qr::Ecl;
